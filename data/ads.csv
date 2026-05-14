@@ -1,0 +1,10 @@
+campaign_id,product_id,spend,revenue_from_ads,clicks,conversions,status
+C2001,P1001,6200,29800,2100,96,running
+C2002,P1002,3500,6900,1150,26,running
+C2003,P1003,4200,3600,1400,18,running
+C2004,P1004,5800,17200,1900,62,running
+C2005,P1005,2600,11900,780,27,running
+C2006,P1006,4800,5700,1300,17,running
+C2007,P1007,5200,3300,1600,24,running
+C2008,P1008,2100,9700,520,16,running
+

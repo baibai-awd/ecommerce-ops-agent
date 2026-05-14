@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EcomPilot 电商经营诊断 Agent</title>
+    <style>
+      :root {
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --ink: #1f2933;
+        --muted: #657487;
+        --line: #d9e0e7;
+        --accent: #0f8b8d;
+        --accent-2: #d97706;
+        --good: #177245;
+        --risk: #b42318;
+        --soft: #e9f5f5;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: Inter, "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+        letter-spacing: 0;
+      }
+
+      header {
+        background: #ffffff;
+        border-bottom: 1px solid var(--line);
+        padding: 24px 32px 20px;
+      }
+
+      .shell {
+        max-width: 1240px;
+        margin: 0 auto;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(24px, 4vw, 36px);
+        line-height: 1.15;
+      }
+
+      .subtitle {
+        color: var(--muted);
+        margin: 8px 0 0;
+        max-width: 760px;
+        line-height: 1.6;
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 148px;
+        justify-content: center;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        background: var(--soft);
+        color: #0b6264;
+        border-radius: 8px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      main {
+        padding: 28px 32px 48px;
+      }
+
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 22px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px;
+        min-width: 0;
+      }
+
+      .kpi-label {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .kpi-value {
+        margin-top: 8px;
+        font-size: 28px;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+
+      .kpi-note {
+        color: var(--muted);
+        margin-top: 8px;
+        font-size: 13px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 18px;
+        align-items: start;
+      }
+
+      .section-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 18px;
+      }
+
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      th,
+      td {
+        padding: 12px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      th {
+        color: var(--muted);
+        font-weight: 700;
+        background: #fbfcfd;
+      }
+
+      tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .tag {
+        display: inline-flex;
+        border-radius: 999px;
+        padding: 4px 8px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #eef2f6;
+        color: #415366;
+        white-space: nowrap;
+      }
+
+      .tag.high {
+        background: #fdecec;
+        color: var(--risk);
+      }
+
+      .tag.medium {
+        background: #fff4df;
+        color: var(--accent-2);
+      }
+
+      .money {
+        font-weight: 800;
+        color: var(--good);
+        white-space: nowrap;
+      }
+
+      .recommendations {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .rec {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 14px;
+        background: #fff;
+      }
+
+      .rec-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+
+      .rec-title {
+        font-weight: 800;
+        line-height: 1.4;
+      }
+
+      .rec-action {
+        color: var(--accent);
+        font-weight: 800;
+        margin-bottom: 8px;
+      }
+
+      .rec-reason {
+        color: var(--muted);
+        line-height: 1.55;
+        font-size: 13px;
+      }
+
+      .report {
+        white-space: pre-wrap;
+        line-height: 1.7;
+        color: #263442;
+        background: #fbfcfd;
+      }
+
+      .bars {
+        display: grid;
+        gap: 12px;
+      }
+
+      .bar-row {
+        display: grid;
+        grid-template-columns: 110px 1fr 76px;
+        gap: 10px;
+        align-items: center;
+        font-size: 13px;
+      }
+
+      .track {
+        height: 12px;
+        border-radius: 999px;
+        background: #e6ebf0;
+        overflow: hidden;
+      }
+
+      .fill {
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+      }
+
+      @media (max-width: 980px) {
+        .kpis,
+        .grid,
+        .recommendations {
+          grid-template-columns: 1fr;
+        }
+
+        .topbar {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+
+      @media (max-width: 640px) {
+        header,
+        main {
+          padding-left: 16px;
+          padding-right: 16px;
+        }
+
+        .kpi-value {
+          font-size: 24px;
+        }
+
+        .bar-row {
+          grid-template-columns: 92px 1fr 62px;
+        }
+
+        table {
+          font-size: 13px;
+        }
+
+        th,
+        td {
+          padding: 10px 6px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="shell topbar">
+        <div>
+          <h1>EcomPilot 电商经营诊断 Agent</h1>
+          <p class="subtitle">
+            自动分析销量、库存、广告 ROI、转化率、退款和评价，输出可执行运营建议，并量化预计利润提升。
+          </p>
+        </div>
+        <div class="status">Agent Ready</div>
+      </div>
+    </header>
+
+    <main>
+      <div class="shell">
+        <section class="kpis" id="kpis"></section>
+
+        <section class="grid">
+          <div class="card">
+            <div class="section-title">
+              <h2>行动建议</h2>
+              <span class="hint">按预计业务影响排序</span>
+            </div>
+            <div class="recommendations" id="recommendations"></div>
+          </div>
+
+          <div class="card">
+            <div class="section-title">
+              <h2>利润贡献</h2>
+              <span class="hint">商品毛利对比</span>
+            </div>
+            <div class="bars" id="profitBars"></div>
+          </div>
+        </section>
+
+        <section class="grid" style="margin-top: 18px">
+          <div class="card">
+            <div class="section-title">
+              <h2>商品诊断</h2>
+              <span class="hint">销量、库存、广告和评价</span>
+            </div>
+            <div style="overflow-x: auto">
+              <table>
+                <thead>
+                  <tr>
+                    <th>商品</th>
+                    <th>销量</th>
+                    <th>库存天数</th>
+                    <th>广告 ROI</th>
+                    <th>退款率</th>
+                    <th>评分</th>
+                  </tr>
+                </thead>
+                <tbody id="productRows"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card report" id="report">加载中...</div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const money = (value) =>
+        new Intl.NumberFormat("zh-CN", {
+          style: "currency",
+          currency: "CNY",
+          maximumFractionDigits: 0,
+        }).format(value);
+      const pct = (value) => `${(value * 100).toFixed(1)}%`;
+
+      function kpi(label, value, note) {
+        return `<article class="card">
+          <div class="kpi-label">${label}</div>
+          <div class="kpi-value">${value}</div>
+          <div class="kpi-note">${note}</div>
+        </article>`;
+      }
+
+      function flattenRecommendations(groups) {
+        return [
+          ...groups.replenishment.map((item) => ({ ...item, group: "补货" })),
+          ...groups.ads.map((item) => ({ ...item, group: item.type === "stop" ? "广告止损" : "广告加投" })),
+          ...groups.review_fixes.map((item) => ({ ...item, group: "评价治理" })),
+          ...groups.markdown.map((item) => ({ ...item, group: "库存清理" })),
+        ].sort((a, b) => impact(b) - impact(a));
+      }
+
+      function impact(item) {
+        return item.estimated_profit || item.estimated_saving || item.estimated_cash_release || 0;
+      }
+
+      function renderKpis(overview) {
+        document.querySelector("#kpis").innerHTML = [
+          kpi("预计利润改善", money(overview.projected_profit_lift), "补货、广告、退款治理综合影响"),
+          kpi("可节省广告费", money(overview.ad_waste_saving), `${overview.low_roi_ad_count} 个低 ROI 广告`),
+          kpi("可避免缺货损失", money(overview.stockout_loss_prevented), `${overview.stockout_risk_count} 个商品有缺货风险`),
+          kpi("分析时间节省", `${overview.time_saved_minutes} 分钟`, "从 120 分钟降到 5 分钟"),
+        ].join("");
+      }
+
+      function renderRecommendations(groups) {
+        const items = flattenRecommendations(groups).slice(0, 8);
+        document.querySelector("#recommendations").innerHTML = items
+          .map(
+            (item) => `<article class="rec">
+              <div class="rec-head">
+                <div>
+                  <div class="rec-title">${item.product_name}</div>
+                  <div class="rec-action">${item.action}</div>
+                </div>
+                <span class="tag ${item.priority}">${item.group}</span>
+              </div>
+              <div class="rec-reason">${item.reason}</div>
+              <div class="money" style="margin-top: 10px">预计影响 ${money(impact(item))}</div>
+            </article>`
+          )
+          .join("");
+      }
+
+      function renderProducts(products) {
+        document.querySelector("#productRows").innerHTML = products
+          .sort((a, b) => b.gross_profit - a.gross_profit)
+          .map(
+            (item) => `<tr>
+              <td><strong>${item.product_name}</strong><br><span class="hint">${item.category}</span></td>
+              <td>${item.units_sold}</td>
+              <td>${item.stock_days}</td>
+              <td>${item.ads.roi}</td>
+              <td>${pct(item.refund_rate)}</td>
+              <td>${item.reviews.avg_rating}</td>
+            </tr>`
+          )
+          .join("");
+      }
+
+      function renderBars(products) {
+        const sorted = [...products].sort((a, b) => b.gross_profit - a.gross_profit);
+        const max = Math.max(...sorted.map((item) => item.gross_profit));
+        document.querySelector("#profitBars").innerHTML = sorted
+          .map((item) => {
+            const width = Math.max((item.gross_profit / max) * 100, 4);
+            return `<div class="bar-row">
+              <div>${item.product_name}</div>
+              <div class="track"><div class="fill" style="width: ${width}%"></div></div>
+              <strong>${money(item.gross_profit)}</strong>
+            </div>`;
+          })
+          .join("");
+      }
+
+      async function boot() {
+        const response = await fetch("/api/dashboard");
+        const data = await response.json();
+        renderKpis(data.overview);
+        renderRecommendations(data.recommendations);
+        renderProducts(data.products);
+        renderBars(data.products);
+        document.querySelector("#report").textContent = data.report;
+      }
+
+      boot().catch((error) => {
+        document.querySelector("#report").textContent = `加载失败：${error.message}`;
+      });
+    </script>
+  </body>
+</html>
