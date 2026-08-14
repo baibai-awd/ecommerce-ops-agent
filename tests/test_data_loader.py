@@ -1,4 +1,5 @@
 from app.data_loader import DataBundle, _coerce_value, validate_data_bundle
+from app.agent import EcommerceOpsAgent
 
 
 def test_coerce_value_converts_integer_like_numeric_fields_to_int():
@@ -117,3 +118,28 @@ def test_validate_data_bundle_reports_unknown_product_references_and_negative_va
     assert result["status"] == "attention"
     assert "products.csv 字段 stock 出现负数：P1" in result["errors"]
     assert "orders.csv 引用了 products.csv 中不存在的商品：PX" in result["errors"]
+
+
+def test_agent_returns_data_health_when_product_is_missing_required_field():
+    data = DataBundle(
+        products=[
+            {
+                "product_name": "测试商品",
+                "category": "测试",
+                "cost_price": 50,
+                "sale_price": 100,
+                "stock": 20,
+                "safety_stock": 10,
+                "lead_time_days": 5,
+            }
+        ],
+        orders=[],
+        traffic=[],
+        ads=[],
+        reviews=[],
+    )
+
+    result = EcommerceOpsAgent(data).analyze()
+
+    assert result["data_health"]["status"] == "attention"
+    assert "products.csv 缺少必需字段：product_id" in result["data_health"]["errors"]

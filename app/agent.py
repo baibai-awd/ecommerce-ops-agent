@@ -47,6 +47,15 @@ class EcommerceOpsAgent:
 
     def __init__(self, data: DataBundle) -> None:
         self.data = data
+        self.data_health = validate_data_bundle(data)
+        if self.data_health["errors"]:
+            self.products = {}
+            self.orders_by_product = {}
+            self.traffic_by_product = {}
+            self.ads_by_product = {}
+            self.reviews_by_product = {}
+            return
+
         self.products = {item["product_id"]: item for item in data.products}
         self.orders_by_product = self._group_by(data.orders, "product_id")
         self.traffic_by_product = {
@@ -63,8 +72,8 @@ class EcommerceOpsAgent:
         return grouped
 
     def analyze(self) -> dict[str, Any]:
-        data_health = validate_data_bundle(self.data)
-        products = [self._product_metrics(product) for product in self.data.products]
+        data_health = self.data_health
+        products = [] if data_health["errors"] else [self._product_metrics(product) for product in self.data.products]
         recommendations = self._recommend(products)
         overview = self._overview(products, recommendations)
         report = self._report(overview, recommendations, products)
