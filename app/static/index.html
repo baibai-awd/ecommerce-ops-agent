@@ -195,6 +195,55 @@
         gap: 12px;
       }
 
+      .steps,
+      .value-list {
+        display: grid;
+        gap: 10px;
+      }
+
+      .step,
+      .value-row {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px;
+        background: #fff;
+      }
+
+      .step-top,
+      .value-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .step-title {
+        font-weight: 800;
+      }
+
+      .step-summary,
+      .step-detail {
+        color: var(--muted);
+        line-height: 1.5;
+        font-size: 13px;
+        margin-top: 6px;
+      }
+
+      .tag.completed {
+        background: #e8f5ee;
+        color: var(--good);
+      }
+
+      .tag.warning {
+        background: #fff4df;
+        color: var(--accent-2);
+      }
+
+      .tag.attention {
+        background: #fdecec;
+        color: var(--risk);
+      }
+
       .rec {
         border: 1px solid var(--line);
         border-radius: 8px;
@@ -319,8 +368,26 @@
         <section class="grid">
           <div class="card">
             <div class="section-title">
-              <h2>行动建议</h2>
-              <span class="hint">按预计业务影响排序</span>
+              <h2>Agent 诊断流程</h2>
+              <span class="hint">从数据体检到周报生成</span>
+            </div>
+            <div class="steps" id="agentSteps"></div>
+          </div>
+
+          <div class="card">
+            <div class="section-title">
+              <h2>业务价值拆解</h2>
+              <span class="hint">每项价值均可追溯</span>
+            </div>
+            <div class="value-list" id="valueBreakdown"></div>
+          </div>
+        </section>
+
+        <section class="grid">
+          <div class="card">
+            <div class="section-title">
+              <h2>下周优先行动</h2>
+              <span class="hint">按优先级和预计影响排序</span>
             </div>
             <div class="recommendations" id="recommendations"></div>
           </div>
@@ -379,17 +446,8 @@
         </article>`;
       }
 
-      function flattenRecommendations(groups) {
-        return [
-          ...groups.replenishment.map((item) => ({ ...item, group: "补货" })),
-          ...groups.ads.map((item) => ({ ...item, group: item.type === "stop" ? "广告止损" : "广告加投" })),
-          ...groups.review_fixes.map((item) => ({ ...item, group: "评价治理" })),
-          ...groups.markdown.map((item) => ({ ...item, group: "库存清理" })),
-        ].sort((a, b) => impact(b) - impact(a));
-      }
-
       function impact(item) {
-        return item.estimated_profit || item.estimated_saving || item.estimated_cash_release || 0;
+        return item.estimated_impact || 0;
       }
 
       function renderKpis(overview) {
@@ -401,9 +459,41 @@
         ].join("");
       }
 
-      function renderRecommendations(groups) {
-        const items = flattenRecommendations(groups).slice(0, 8);
+      function renderAgentSteps(steps) {
+        document.querySelector("#agentSteps").innerHTML = steps
+          .map(
+            (step) => `<article class="step">
+              <div class="step-top">
+                <div>
+                  <div class="step-title">${step.label}</div>
+                  <div class="step-summary">${step.summary}</div>
+                </div>
+                <span class="tag ${step.status}">${step.status}</span>
+              </div>
+              <div class="step-detail">${step.detail}</div>
+            </article>`
+          )
+          .join("");
+      }
+
+      function renderValueBreakdown(items) {
+        document.querySelector("#valueBreakdown").innerHTML = items
+          .map((item) => {
+            const value = item.type === "time" ? `${item.value} 分钟` : money(item.value);
+            return `<div class="value-row">
+              <div>
+                <strong>${item.label}</strong>
+                <div class="hint">${item.type}</div>
+              </div>
+              <div class="money">${value}</div>
+            </div>`;
+          })
+          .join("");
+      }
+
+      function renderRecommendations(items) {
         document.querySelector("#recommendations").innerHTML = items
+          .slice(0, 8)
           .map(
             (item) => `<article class="rec">
               <div class="rec-head">
@@ -411,9 +501,10 @@
                   <div class="rec-title">${item.product_name}</div>
                   <div class="rec-action">${item.action}</div>
                 </div>
-                <span class="tag ${item.priority}">${item.group}</span>
+                <span class="tag ${item.priority}">${item.category}</span>
               </div>
               <div class="rec-reason">${item.reason}</div>
+              <div class="rec-reason" style="margin-top: 8px">${item.calculation}</div>
               <div class="money" style="margin-top: 10px">预计影响 ${money(impact(item))}</div>
             </article>`
           )
@@ -455,7 +546,9 @@
         const response = await fetch("/api/dashboard");
         const data = await response.json();
         renderKpis(data.overview);
-        renderRecommendations(data.recommendations);
+        renderAgentSteps(data.agent_steps);
+        renderValueBreakdown(data.value_breakdown);
+        renderRecommendations(data.priority_plan);
         renderProducts(data.products);
         renderBars(data.products);
         document.querySelector("#report").textContent = data.report;
