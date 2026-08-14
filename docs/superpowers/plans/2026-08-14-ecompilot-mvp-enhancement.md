@@ -468,6 +468,8 @@ def test_value_breakdown_matches_overview_totals():
 
     assert breakdown["避免缺货损失"] == overview["stockout_loss_prevented"]
     assert breakdown["广告费节省"] == overview["ad_waste_saving"]
+    assert breakdown["广告加投利润"] == overview["ad_scale_profit"]
+    assert breakdown["评价治理利润"] == overview["review_profit_recovered"]
     assert breakdown["库存现金释放"] == overview["inventory_cash_release"]
     assert breakdown["分析时间节省"] == overview["time_saved_minutes"]
 ```
@@ -665,6 +667,13 @@ review_profit = sum(row["estimated_impact"] for row in recommendations["review_f
 cash_release = sum(row["estimated_impact"] for row in recommendations["markdown"])
 ```
 
+Also include these fields in the `_overview()` return payload:
+
+```python
+"ad_scale_profit": money(ad_profit),
+"review_profit_recovered": money(review_profit),
+```
+
 Add method:
 
 ```python
@@ -672,7 +681,8 @@ def _value_breakdown(self, overview: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {"label": "避免缺货损失", "value": overview["stockout_loss_prevented"], "type": "risk_avoidance"},
         {"label": "广告费节省", "value": overview["ad_waste_saving"], "type": "saving"},
-        {"label": "广告加投利润", "value": money(overview["projected_profit_lift"] - overview["stockout_loss_prevented"] - overview["ad_waste_saving"]), "type": "profit"},
+        {"label": "广告加投利润", "value": overview["ad_scale_profit"], "type": "profit"},
+        {"label": "评价治理利润", "value": overview["review_profit_recovered"], "type": "profit"},
         {"label": "库存现金释放", "value": overview["inventory_cash_release"], "type": "cash_release"},
         {"label": "分析时间节省", "value": overview["time_saved_minutes"], "type": "time"},
     ]
