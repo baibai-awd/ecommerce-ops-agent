@@ -64,3 +64,18 @@ def test_priority_plan_sorts_by_priority_then_impact():
     assert plan
     sort_keys = [(priority_order[item["priority"]], item["estimated_impact"]) for item in plan]
     assert sort_keys == sorted(sort_keys, reverse=True)
+
+
+def test_dashboard_payload_contains_required_top_level_sections():
+    data = _dashboard()
+
+    assert {
+        "overview",
+        "data_health",
+        "agent_steps",
+        "products",
+        "recommendations",
+        "value_breakdown",
+        "priority_plan",
+        "report",
+    } <= data.keys()
