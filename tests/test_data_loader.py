@@ -1,4 +1,4 @@
-from app.data_loader import _coerce_value
+from app.data_loader import DataBundle, _coerce_value, validate_data_bundle
 
 
 def test_coerce_value_converts_integer_like_numeric_fields_to_int():
@@ -13,3 +13,107 @@ def test_coerce_value_keeps_decimal_numeric_fields_as_float():
 
 def test_coerce_value_strips_non_numeric_strings():
     assert _coerce_value("product_name", "  智能保温杯  ") == "智能保温杯"
+
+
+def test_validate_data_bundle_returns_completed_for_valid_minimal_data():
+    data = DataBundle(
+        products=[
+            {
+                "product_id": "P1",
+                "product_name": "测试商品",
+                "category": "测试",
+                "cost_price": 50,
+                "sale_price": 100,
+                "stock": 20,
+                "safety_stock": 10,
+                "lead_time_days": 5,
+            }
+        ],
+        orders=[
+            {
+                "order_id": "O1",
+                "product_id": "P1",
+                "order_date": "2026-05-01",
+                "quantity": 2,
+                "revenue": 200,
+                "refund_amount": 0,
+            }
+        ],
+        traffic=[
+            {
+                "product_id": "P1",
+                "impressions": 1000,
+                "clicks": 100,
+                "conversions": 10,
+            }
+        ],
+        ads=[
+            {
+                "campaign_id": "C1",
+                "product_id": "P1",
+                "spend": 100,
+                "revenue_from_ads": 300,
+                "clicks": 50,
+                "conversions": 5,
+                "status": "running",
+            }
+        ],
+        reviews=[
+            {
+                "review_id": "R1",
+                "product_id": "P1",
+                "rating": 5,
+                "content": "很好",
+                "created_at": "2026-05-01",
+            }
+        ],
+    )
+
+    result = validate_data_bundle(data)
+
+    assert result["status"] == "completed"
+    assert result["row_counts"] == {
+        "products": 1,
+        "orders": 1,
+        "traffic": 1,
+        "ads": 1,
+        "reviews": 1,
+    }
+    assert result["warnings"] == []
+    assert result["errors"] == []
+
+
+def test_validate_data_bundle_reports_unknown_product_references_and_negative_values():
+    data = DataBundle(
+        products=[
+            {
+                "product_id": "P1",
+                "product_name": "测试商品",
+                "category": "测试",
+                "cost_price": 50,
+                "sale_price": 100,
+                "stock": -1,
+                "safety_stock": 10,
+                "lead_time_days": 5,
+            }
+        ],
+        orders=[
+            {
+                "order_id": "O1",
+                "product_id": "PX",
+                "order_date": "2026-05-01",
+                "quantity": 2,
+                "revenue": 200,
+                "refund_amount": 0,
+            }
+        ],
+        traffic=[],
+        ads=[],
+        reviews=[],
+    )
+
+    result = validate_data_bundle(data)
+
+    assert result["status"] == "attention"
+    assert "products.csv 字段 stock 出现负数：P1" in result["errors"]
+    assert "orders.csv 引用了 products.csv 中不存在的商品：PX" in result["errors"]

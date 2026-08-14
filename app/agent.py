@@ -5,7 +5,7 @@ from datetime import date, datetime
 from statistics import mean
 from typing import Any
 
-from app.data_loader import DataBundle
+from app.data_loader import DataBundle, validate_data_bundle
 
 
 def money(value: float) -> float:
@@ -63,12 +63,14 @@ class EcommerceOpsAgent:
         return grouped
 
     def analyze(self) -> dict[str, Any]:
+        data_health = validate_data_bundle(self.data)
         products = [self._product_metrics(product) for product in self.data.products]
         recommendations = self._recommend(products)
         overview = self._overview(products, recommendations)
         report = self._report(overview, recommendations, products)
         return {
             "overview": overview,
+            "data_health": data_health,
             "products": products,
             "recommendations": recommendations,
             "report": report,
@@ -318,4 +320,3 @@ class EcommerceOpsAgent:
                 value = action.get("estimated_profit", action.get("estimated_saving", action.get("estimated_cash_release", 0)))
                 lines.append(f"- {action['product_name']}：{action['action']}，预计影响 ¥{value:,}。")
         return "\n".join(lines)
-
