@@ -20,6 +20,45 @@ def percent(value: float) -> float:
     return round(value * 100, 2)
 
 
+PRIORITY_WEIGHT = {"high": 3, "medium": 2, "low": 1}
+
+
+def action_impact(action: dict[str, Any]) -> float:
+    return action["estimated_impact"]
+
+
+def make_action(
+    *,
+    action_id: str,
+    category: str,
+    product: dict[str, Any],
+    priority: str,
+    action: str,
+    reason: str,
+    impact_type: str,
+    estimated_impact: float,
+    calculation: str,
+    evidence: dict[str, Any],
+    action_type: str | None = None,
+) -> dict[str, Any]:
+    result = {
+        "id": action_id,
+        "category": category,
+        "product_id": product["product_id"],
+        "product_name": product["product_name"],
+        "priority": priority,
+        "action": action,
+        "reason": reason,
+        "impact_type": impact_type,
+        "estimated_impact": money(estimated_impact),
+        "calculation": calculation,
+        "evidence": evidence,
+    }
+    if action_type:
+        result["type"] = action_type
+    return result
+
+
 def parse_day(value: str) -> date:
     return datetime.strptime(value, "%Y-%m-%d").date()
 
@@ -76,12 +115,14 @@ class EcommerceOpsAgent:
         products = [] if data_health["errors"] else [self._product_metrics(product) for product in self.data.products]
         recommendations = self._recommend(products)
         overview = self._overview(products, recommendations)
+        value_breakdown = self._value_breakdown(overview)
         report = self._report(overview, recommendations, products)
         return {
             "overview": overview,
             "data_health": data_health,
             "products": products,
             "recommendations": recommendations,
+            "value_breakdown": value_breakdown,
             "report": report,
         }
 
@@ -176,17 +217,29 @@ class EcommerceOpsAgent:
             shortage = max(0, round(target_stock - item["stock"]))
             if shortage > 0:
                 estimated_loss = shortage * item["margin_per_unit"]
+                priority = "high" if item["stock_days"] < 5 else "medium"
                 actions.append(
-                    {
-                        "product_id": item["product_id"],
-                        "product_name": item["product_name"],
-                        "action": f"补货 {shortage} 件",
-                        "reason": f"库存仅覆盖 {item['stock_days']} 天，低于采购提前期加安全销售窗口。",
-                        "estimated_profit": money(estimated_loss),
-                        "priority": "high" if item["stock_days"] < 5 else "medium",
-                    }
+                    make_action(
+                        action_id=f"replenishment-{item['product_id']}",
+                        category="replenishment",
+                        product=item,
+                        priority=priority,
+                        action=f"补货 {shortage} 件",
+                        reason=f"库存仅覆盖 {item['stock_days']} 天，低于采购提前期加安全销售窗口。",
+                        impact_type="risk_avoidance",
+                        estimated_impact=estimated_loss,
+                        calculation=f"{shortage} 件缺口 * ¥{item['margin_per_unit']} 单件毛利",
+                        evidence={
+                            "daily_units": item["daily_units"],
+                            "stock": item["stock"],
+                            "stock_days": item["stock_days"],
+                            "lead_time_days": item["lead_time_days"],
+                            "target_stock": round(target_stock, 2),
+                            "shortage": shortage,
+                        },
+                    )
                 )
-        return sorted(actions, key=lambda row: row["estimated_profit"], reverse=True)
+        return sorted(actions, key=action_impact, reverse=True)
 
     def _markdown_actions(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
         actions = []
@@ -194,16 +247,25 @@ class EcommerceOpsAgent:
             if item["stock_days"] > 45 and item["traffic"]["conversion_rate"] < 0.035:
                 cash_release = item["stock"] * item["cost_price"] * 0.18
                 actions.append(
-                    {
-                        "product_id": item["product_id"],
-                        "product_name": item["product_name"],
-                        "action": "做 10%-15% 阶梯降价或组合促销",
-                        "reason": f"库存可售 {item['stock_days']} 天，转化率只有 {percent(item['traffic']['conversion_rate'])}%。",
-                        "estimated_cash_release": money(cash_release),
-                        "priority": "medium",
-                    }
+                    make_action(
+                        action_id=f"markdown-{item['product_id']}",
+                        category="markdown",
+                        product=item,
+                        priority="medium",
+                        action="做 10%-15% 阶梯降价或组合促销",
+                        reason=f"库存可售 {item['stock_days']} 天，转化率只有 {percent(item['traffic']['conversion_rate'])}%。",
+                        impact_type="cash_release",
+                        estimated_impact=cash_release,
+                        calculation=f"{item['stock']} 件库存 * ¥{item['cost_price']} 成本 * 18% 预计释放比例",
+                        evidence={
+                            "stock": item["stock"],
+                            "cost_price": item["cost_price"],
+                            "stock_days": item["stock_days"],
+                            "conversion_rate": item["traffic"]["conversion_rate"],
+                        },
+                    )
                 )
-        return sorted(actions, key=lambda row: row["estimated_cash_release"], reverse=True)
+        return sorted(actions, key=action_impact, reverse=True)
 
     def _ad_actions(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
         actions = []
@@ -215,30 +277,38 @@ class EcommerceOpsAgent:
             if roi < 1.4:
                 saved = spend * 0.45
                 actions.append(
-                    {
-                        "product_id": item["product_id"],
-                        "product_name": item["product_name"],
-                        "action": "暂停低 ROI 广告并重写投放人群",
-                        "reason": f"广告 ROI 为 {roi}，低于健康线 1.4。",
-                        "estimated_saving": money(saved),
-                        "type": "stop",
-                        "priority": "high",
-                    }
+                    make_action(
+                        action_id=f"ads-stop-{item['product_id']}",
+                        category="ads",
+                        product=item,
+                        priority="high",
+                        action="暂停低 ROI 广告并重写投放人群",
+                        reason=f"广告 ROI 为 {roi}，低于健康线 1.4。",
+                        impact_type="saving",
+                        estimated_impact=saved,
+                        calculation=f"¥{spend} 当前花费 * 45% 可暂停或重分配比例",
+                        evidence={"roi": roi, "spend": spend, "healthy_roi": 1.4},
+                        action_type="stop",
+                    )
                 )
             elif roi > 3 and item["stock_days"] > 10:
                 incremental_profit = spend * 0.2 * max(roi - 1, 0) * 0.35
                 actions.append(
-                    {
-                        "product_id": item["product_id"],
-                        "product_name": item["product_name"],
-                        "action": "提高 20% 预算并保留 ROI 监控",
-                        "reason": f"广告 ROI 为 {roi}，且库存覆盖 {item['stock_days']} 天。",
-                        "estimated_profit": money(incremental_profit),
-                        "type": "boost",
-                        "priority": "medium",
-                    }
+                    make_action(
+                        action_id=f"ads-boost-{item['product_id']}",
+                        category="ads",
+                        product=item,
+                        priority="medium",
+                        action="提高 20% 预算并保留 ROI 监控",
+                        reason=f"广告 ROI 为 {roi}，且库存覆盖 {item['stock_days']} 天。",
+                        impact_type="profit",
+                        estimated_impact=incremental_profit,
+                        calculation=f"¥{spend} 当前花费 * 20% 增量预算 * ({roi} - 1) * 35% 贡献毛利率",
+                        evidence={"roi": roi, "spend": spend, "stock_days": item["stock_days"], "scale_rate": 0.2},
+                        action_type="boost",
+                    )
                 )
-        return sorted(actions, key=lambda row: row.get("estimated_saving", row.get("estimated_profit", 0)), reverse=True)
+        return sorted(actions, key=action_impact, reverse=True)
 
     def _review_actions(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
         actions = []
@@ -248,16 +318,25 @@ class EcommerceOpsAgent:
                 issue_text = "、".join(issue["label"] for issue in top_issues) or "评价体验"
                 refund_reduction = item["refund_amount"] * 0.25
                 actions.append(
-                    {
-                        "product_id": item["product_id"],
-                        "product_name": item["product_name"],
-                        "action": f"优先处理{issue_text}问题",
-                        "reason": f"评分 {item['reviews']['avg_rating']}，退款率 {percent(item['refund_rate'])}%。",
-                        "estimated_profit": money(refund_reduction),
-                        "priority": "high" if item["refund_rate"] > 0.1 else "medium",
-                    }
+                    make_action(
+                        action_id=f"review-fix-{item['product_id']}",
+                        category="review_fix",
+                        product=item,
+                        priority="high" if item["refund_rate"] > 0.1 else "medium",
+                        action=f"优先处理{issue_text}问题",
+                        reason=f"评分 {item['reviews']['avg_rating']}，退款率 {percent(item['refund_rate'])}%。",
+                        impact_type="profit",
+                        estimated_impact=refund_reduction,
+                        calculation=f"¥{item['refund_amount']} 当前退款金额 * 25% 保守改善比例",
+                        evidence={
+                            "avg_rating": item["reviews"]["avg_rating"],
+                            "refund_rate": item["refund_rate"],
+                            "refund_amount": item["refund_amount"],
+                            "top_issues": top_issues,
+                        },
+                    )
                 )
-        return sorted(actions, key=lambda row: row["estimated_profit"], reverse=True)
+        return sorted(actions, key=action_impact, reverse=True)
 
     def _overview(
         self, products: list[dict[str, Any]], recommendations: dict[str, list[dict[str, Any]]]
@@ -269,11 +348,11 @@ class EcommerceOpsAgent:
         clicks = sum(item["traffic"]["clicks"] for item in products)
         conversions = sum(item["traffic"]["conversions"] for item in products)
         ad_revenue = sum(item["ads"]["revenue"] for item in products)
-        stockout_loss = sum(row["estimated_profit"] for row in recommendations["replenishment"])
-        ad_saving = sum(row.get("estimated_saving", 0) for row in recommendations["ads"])
-        ad_profit = sum(row.get("estimated_profit", 0) for row in recommendations["ads"])
-        review_profit = sum(row["estimated_profit"] for row in recommendations["review_fixes"])
-        cash_release = sum(row["estimated_cash_release"] for row in recommendations["markdown"])
+        stockout_loss = sum(row["estimated_impact"] for row in recommendations["replenishment"])
+        ad_saving = sum(row["estimated_impact"] for row in recommendations["ads"] if row.get("type") == "stop")
+        ad_profit = sum(row["estimated_impact"] for row in recommendations["ads"] if row.get("type") == "boost")
+        review_profit = sum(row["estimated_impact"] for row in recommendations["review_fixes"])
+        cash_release = sum(row["estimated_impact"] for row in recommendations["markdown"])
         projected_profit_lift = stockout_loss + ad_saving + ad_profit + review_profit
 
         return {
@@ -288,12 +367,24 @@ class EcommerceOpsAgent:
             "review_risk_count": len(recommendations["review_fixes"]),
             "projected_profit_lift": money(projected_profit_lift),
             "ad_waste_saving": money(ad_saving),
+            "ad_scale_profit": money(ad_profit),
+            "review_profit_recovered": money(review_profit),
             "stockout_loss_prevented": money(stockout_loss),
             "inventory_cash_release": money(cash_release),
             "manual_analysis_minutes": 120,
             "agent_analysis_minutes": 5,
             "time_saved_minutes": 115,
         }
+
+    def _value_breakdown(self, overview: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            {"label": "避免缺货损失", "value": overview["stockout_loss_prevented"], "type": "risk_avoidance"},
+            {"label": "广告费节省", "value": overview["ad_waste_saving"], "type": "saving"},
+            {"label": "广告加投利润", "value": overview["ad_scale_profit"], "type": "profit"},
+            {"label": "评价治理利润", "value": overview["review_profit_recovered"], "type": "profit"},
+            {"label": "库存现金释放", "value": overview["inventory_cash_release"], "type": "cash_release"},
+            {"label": "分析时间节省", "value": overview["time_saved_minutes"], "type": "time"},
+        ]
 
     def _report(
         self,
@@ -326,6 +417,6 @@ class EcommerceOpsAgent:
         lines.append("下周行动优先级：")
         for group in ("replenishment", "ads", "review_fixes", "markdown"):
             for action in recommendations[group][:2]:
-                value = action.get("estimated_profit", action.get("estimated_saving", action.get("estimated_cash_release", 0)))
+                value = action["estimated_impact"]
                 lines.append(f"- {action['product_name']}：{action['action']}，预计影响 ¥{value:,}。")
         return "\n".join(lines)
