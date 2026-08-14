@@ -1,162 +1,162 @@
-# EcomPilot MVP Enhancement Design
+# EcomPilot MVP 增强版设计
 
-## Goal
+## 目标
 
-Build EcomPilot into a stronger ecommerce operations diagnosis Agent demo. The product should feel like a small operations system, not a generic chatbot: it reads ecommerce operating data, diagnoses business problems, recommends next actions, and quantifies the expected business value of each recommendation.
+将 EcomPilot 打造成一个更有说服力的电商经营诊断 Agent 演示项目。产品应当像一个小型运营系统，而不是普通聊天机器人：它读取电商经营数据，诊断业务问题，推荐下一步行动，并量化每条建议的预期业务价值。
 
-The first enhanced version keeps the current FastAPI, CSV, and static frontend architecture so the project remains simple to run and easy to explain.
+第一版增强版本保留当前的 FastAPI、CSV 和静态前端架构，让项目依然简单易跑、容易讲清楚。
 
-## Target User
+## 目标用户
 
-The target user is an ecommerce operator or store manager who needs a weekly operating diagnosis across products, inventory, ads, conversion, refunds, and customer reviews. They care less about chatting with a bot and more about knowing what to do next, why it matters, and how much money the action may affect.
+目标用户是电商运营人员或店铺负责人。他们需要围绕商品、库存、广告、转化、退款和用户评价做每周经营诊断。相比和机器人聊天，他们更关心下一步该做什么、为什么重要，以及这件事大概会影响多少钱。
 
-## Scope
+## 范围
 
-In scope:
+本版本包含：
 
-- Keep the existing runnable FastAPI app and static dashboard.
-- Analyze products, orders, traffic, ads, and reviews from CSV data.
-- Add a visible Agent diagnosis flow that shows the steps the system performed.
-- Improve recommendation structure so each action has priority, type, reason, impact amount, and calculation basis.
-- Add business value breakdowns for profit lift, ad spend savings, avoided stockout loss, inventory cash release, and time saved.
-- Generate a weekly natural-language operating report.
-- Add core tests for metric calculation, recommendation classification, business impact values, and priority sorting.
+- 保留现有可运行的 FastAPI 应用和静态仪表盘。
+- 基于 CSV 数据分析商品、订单、流量、广告和评价。
+- 增加可见的 Agent 诊断流程，展示系统执行过的分析步骤。
+- 改进建议结构，让每条行动建议都有优先级、类型、原因、影响金额和计算依据。
+- 增加业务价值拆解，包括利润提升、广告费节省、缺货损失避免、库存现金释放和分析时间节省。
+- 生成自然语言的每周经营报告。
+- 为指标计算、建议分类、业务影响金额和优先级排序增加核心测试。
 
-Out of scope for this version:
+本版本不包含：
 
-- Full SaaS authentication, billing, organizations, or user roles.
-- Database persistence.
-- Mandatory LLM API dependency.
-- Multi-store workflow management.
-- Real marketplace integrations.
+- 完整 SaaS 认证、计费、组织或用户角色。
+- 数据库存储。
+- 强制依赖 LLM API。
+- 多店铺工作流管理。
+- 真实电商平台集成。
 
-## Architecture
+## 架构
 
-The app remains a small monolith:
+应用继续保持小型单体结构：
 
-- `app/main.py`: FastAPI entrypoints.
-- `app/data_loader.py`: CSV loading and basic field coercion.
-- `app/agent.py`: orchestration layer for analysis and report output.
-- `app/static/index.html`: frontend dashboard.
-- `data/`: demo dataset.
+- `app/main.py`：FastAPI 入口。
+- `app/data_loader.py`：CSV 加载和基础字段类型转换。
+- `app/agent.py`：分析编排和报告输出层。
+- `app/static/index.html`：前端仪表盘。
+- `data/`：演示数据集。
 
-The enhanced design separates responsibilities inside the backend without forcing a large framework migration:
+增强设计会在后端内部拆清职责，但不强行迁移到大型框架：
 
-- Metrics layer: computes per-product and overall operating metrics.
-- Diagnosis layer: identifies risks and opportunities.
-- Business impact layer: estimates value from each action.
-- Report layer: turns diagnosis results into an operator-facing weekly report.
-- API layer: exposes dashboard payloads, report payloads, and optional data validation results.
+- 指标层：计算单品和整体经营指标。
+- 诊断层：识别风险和机会。
+- 业务影响层：估算每条行动建议的价值。
+- 报告层：把诊断结果转换成面向运营人员的周报。
+- API 层：输出仪表盘数据、报告数据和可选的数据校验结果。
 
-These can start as focused functions or small classes in `app/agent.py`. If the file becomes hard to navigate, split into modules such as `metrics.py`, `diagnosis.py`, and `reporting.py`.
+这些能力可以先用 `app/agent.py` 中的聚焦函数或小类实现。如果文件变得难以阅读，再拆成 `metrics.py`、`diagnosis.py` 和 `reporting.py` 等模块。
 
-## Data Flow
+## 数据流
 
-1. Load CSV files for products, orders, traffic, ads, and reviews.
-2. Run data health checks:
-   - Required file and field presence.
-   - Row counts by source.
-   - Products missing related orders, traffic, ads, or reviews.
-   - Numeric values that are negative where they should not be.
-3. Compute operating metrics:
-   - GMV.
-   - Gross profit.
-   - Units sold.
-   - Daily sales.
-   - Stock coverage days.
-   - Conversion rate.
-   - Refund rate.
-   - Ad ROI.
-   - Review rating and negative review themes.
-4. Run diagnosis rules:
-   - Replenish products with expected demand above available stock.
-   - Mark down high-stock, low-conversion products.
-   - Stop or revise low-ROI ads.
-   - Increase budget for high-ROI ads with enough inventory.
-   - Prioritize review and refund issues that are likely hurting conversion.
-5. Estimate business impact:
-   - Avoided stockout loss from replenishment.
-   - Saved ad spend from stopping poor campaigns.
-   - Incremental profit from scaling efficient campaigns.
-   - Refund reduction from fixing review-driven issues.
-   - Cash release from markdown or inventory clearing.
-6. Sort actions into a weekly priority plan by urgency and expected impact.
-7. Return dashboard-ready JSON and a plain-language report.
+1. 加载商品、订单、流量、广告和评价 CSV 文件。
+2. 执行数据体检：
+   - 必需文件和字段是否存在。
+   - 各数据源行数。
+   - 是否有商品缺少对应订单、流量、广告或评价。
+   - 不应为负数的数值字段是否出现负数。
+3. 计算经营指标：
+   - GMV。
+   - 毛利。
+   - 销量。
+   - 日均销量。
+   - 库存覆盖天数。
+   - 转化率。
+   - 退款率。
+   - 广告 ROI。
+   - 评价评分和负面评价主题。
+4. 运行诊断规则：
+   - 对预期需求高于可用库存的商品建议补货。
+   - 对高库存、低转化商品建议降价或清仓。
+   - 对低 ROI 广告建议暂停或重写投放策略。
+   - 对高 ROI 且库存充足的广告建议增加预算。
+   - 优先处理可能影响转化的评价和退款问题。
+5. 估算业务影响：
+   - 补货可避免的缺货损失。
+   - 暂停低效广告可节省的广告费。
+   - 放大高效广告可带来的增量利润。
+   - 修复评价问题可减少的退款损失。
+   - 降价或清仓可释放的库存现金。
+6. 按紧急程度和预计影响金额生成每周行动优先级。
+7. 返回可供仪表盘渲染的 JSON 和自然语言经营报告。
 
-## Agent Diagnosis Flow
+## Agent 诊断流程
 
-The dashboard should expose the Agent flow as a first-class part of the product. A user should be able to see:
+仪表盘应把 Agent 流程作为产品的核心部分展示。用户应当能看到：
 
-- Data checked.
-- Metrics calculated.
-- Risks found.
-- Value estimated.
-- Actions prioritized.
-- Weekly report generated.
+- 数据已检查。
+- 指标已计算。
+- 风险已发现。
+- 价值已估算。
+- 行动已排序。
+- 周报已生成。
 
-Each step should have:
+每个步骤应包含：
 
-- A status such as `completed`, `warning`, or `attention`.
-- A short summary.
-- A count or value where useful.
-- Optional detail for explaining what triggered the step.
+- `completed`、`warning` 或 `attention` 等状态。
+- 一句简短摘要。
+- 有必要时提供数量或金额。
+- 可选的细节说明，用于解释该步骤由什么触发。
 
-This makes the system feel like an analysis Agent with transparent reasoning, while still remaining deterministic and reproducible.
+这样系统会更像一个具备透明推理过程的分析 Agent，同时仍然保持确定性和可复现。
 
-## Recommendation Model
+## 建议模型
 
-Every recommendation should include:
+每条建议应包含：
 
-- `id`: stable action identifier.
-- `category`: replenishment, markdown, ads, review_fix, or conversion.
-- `product_id` and `product_name`.
-- `priority`: high, medium, or low.
-- `action`: concise operator instruction.
-- `reason`: business explanation.
-- `impact_type`: profit, saving, cash_release, or risk_avoidance.
-- `estimated_impact`: money value.
-- `calculation`: short human-readable formula or basis.
-- `evidence`: source metrics used by the rule.
+- `id`：稳定的行动标识。
+- `category`：replenishment、markdown、ads、review_fix 或 conversion。
+- `product_id` 和 `product_name`。
+- `priority`：high、medium 或 low。
+- `action`：简洁的运营动作说明。
+- `reason`：业务原因解释。
+- `impact_type`：profit、saving、cash_release 或 risk_avoidance。
+- `estimated_impact`：金额化的预计影响。
+- `calculation`：简短、可读的计算公式或依据。
+- `evidence`：触发规则所使用的源指标。
 
-The frontend can render these as action cards and sort them by priority and estimated impact.
+前端可以把这些建议渲染成行动卡片，并按优先级和预计影响金额排序。
 
-## Business Value Rules
+## 业务价值规则
 
-Use deterministic assumptions that are easy to explain:
+使用确定性、容易解释的假设：
 
-- Replenishment value equals forecast shortage units multiplied by margin per unit.
-- Low-ROI ad saving equals a fixed percentage of current spend that can be paused or reallocated.
-- High-ROI ad scale value equals incremental budget multiplied by estimated contribution margin.
-- Review fix value equals a conservative percentage of current refund amount or conversion loss.
-- Markdown cash release equals inventory cost multiplied by an expected clearance percentage.
-- Time saved equals a fixed comparison between manual weekly analysis and Agent-assisted analysis.
+- 补货价值等于预测缺口件数乘以单件毛利。
+- 低 ROI 广告节省等于当前花费中可暂停或重新分配的固定比例。
+- 高 ROI 广告加投价值等于增量预算乘以预估贡献毛利。
+- 评价治理价值等于当前退款金额或转化损失中的保守比例。
+- 降价清仓释放现金等于库存成本乘以预计清仓比例。
+- 时间节省等于人工每周分析时间与 Agent 辅助分析时间之间的固定差值。
 
-These assumptions should be visible in calculations so the demo can be defended in a project review.
+这些假设应当在计算依据中可见，这样演示时能解释清楚、经得起项目评审。
 
-## Frontend Design
+## 前端设计
 
-The first screen is an operations dashboard, not a marketing landing page.
+第一屏是运营仪表盘，不做营销落地页。
 
-Required sections:
+必需区块：
 
-- KPI strip: projected profit lift, ad savings, avoided stockout loss, analysis time saved.
-- Agent flow panel: the diagnosis steps and their statuses.
-- Action plan: prioritized recommendation cards with business impact.
-- Product diagnosis table: sales, stock coverage, ROI, refund rate, conversion rate, rating.
-- Business value breakdown: where the estimated value comes from.
-- Weekly report: plain-language diagnosis and next-week priorities.
+- KPI 条：预计利润提升、广告费节省、避免缺货损失、分析时间节省。
+- Agent 流程面板：诊断步骤及其状态。
+- 行动计划：带业务影响金额的优先级建议卡片。
+- 商品诊断表：销量、库存覆盖、ROI、退款率、转化率、评分。
+- 业务价值拆解：展示预计价值来自哪里。
+- 每周报告：自然语言诊断和下周优先事项。
 
-The frontend can remain plain HTML, CSS, and JavaScript. Visual polish should focus on scanability, dense operational information, and clear hierarchy.
+前端可以继续使用原生 HTML、CSS 和 JavaScript。视觉打磨重点放在可扫读、信息密度和清晰层级上。
 
-## API Design
+## API 设计
 
-Existing endpoints remain:
+保留现有接口：
 
 - `GET /api/health`
 - `GET /api/dashboard`
 - `GET /api/report`
 
-The dashboard response should include:
+仪表盘响应应包含：
 
 - `overview`
 - `data_health`
@@ -167,46 +167,46 @@ The dashboard response should include:
 - `priority_plan`
 - `report`
 
-Optional endpoint if implementation time allows:
+如果实现时间允许，可以增加可选接口：
 
-- `POST /api/analyze`: accepts uploaded CSV files and returns an analysis without replacing demo data.
+- `POST /api/analyze`：接收上传的 CSV 文件并返回分析结果，不替换演示数据。
 
-If upload support is added, it should validate files and return clear errors for missing columns or invalid numeric values.
+如果增加上传支持，需要校验文件，并在缺少字段或数值无效时返回清晰错误。
 
-## Error Handling
+## 错误处理
 
-The app should fail with useful messages for:
+应用应对以下情况给出有用错误信息：
 
-- Missing CSV files.
-- Missing required columns.
-- Invalid numeric fields.
-- Empty datasets.
-- Products referenced by orders, ads, traffic, or reviews that do not exist in `products.csv`.
+- CSV 文件缺失。
+- 必需字段缺失。
+- 数值字段无效。
+- 数据集为空。
+- 订单、广告、流量或评价引用了 `products.csv` 中不存在的商品。
 
-The dashboard should show a readable failure state instead of silently rendering blank sections.
+仪表盘应显示可读的失败状态，而不是静默渲染空白区块。
 
-## Testing
+## 测试
 
-Add focused tests around the stable business logic:
+围绕稳定的业务逻辑增加聚焦测试：
 
-- CSV numeric coercion.
-- Product metric calculation.
-- Stockout recommendation detection.
-- Low-ROI and high-ROI ad recommendation classification.
-- Review issue extraction.
-- Business impact totals in `overview` and `value_breakdown`.
-- Priority plan sorting.
+- CSV 数值类型转换。
+- 商品指标计算。
+- 缺货建议识别。
+- 低 ROI 和高 ROI 广告建议分类。
+- 评价问题提取。
+- `overview` 和 `value_breakdown` 中的业务影响合计。
+- 优先级行动计划排序。
 
-The tests should run without network access and without an LLM key.
+测试应在无网络、无 LLM key 的情况下运行。
 
-## Success Criteria
+## 成功标准
 
-The enhanced MVP is successful when:
+增强版 MVP 达成以下条件即视为成功：
 
-- The app starts locally with one command.
-- `/api/dashboard`, `/api/report`, and `/api/health` return valid responses.
-- The dashboard clearly shows the Agent diagnosis flow and prioritized actions.
-- Every major recommendation has a quantified business value and calculation basis.
-- The weekly report tells an operator what to do next week.
-- Core tests pass.
+- 应用可以用一条命令在本地启动。
+- `/api/dashboard`、`/api/report` 和 `/api/health` 返回有效响应。
+- 仪表盘清楚展示 Agent 诊断流程和优先级行动建议。
+- 每条主要建议都有量化业务价值和计算依据。
+- 每周报告能告诉运营人员下周应该优先做什么。
+- 核心测试通过。
 
