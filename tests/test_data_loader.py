@@ -1,4 +1,6 @@
-from app.data_loader import DataBundle, _coerce_value, validate_data_bundle
+import pytest
+
+from app.data_loader import DataBundle, _coerce_value, load_data, validate_data_bundle
 from app.agent import EcommerceOpsAgent
 
 
@@ -143,3 +145,51 @@ def test_agent_returns_data_health_when_product_is_missing_required_field():
 
     assert result["data_health"]["status"] == "attention"
     assert "products.csv 缺少必需字段：product_id" in result["data_health"]["errors"]
+    assert [step["status"] for step in result["agent_steps"][1:]] == ["skipped"] * 5
+    assert result["overview"]["time_saved_minutes"] == 0
+    assert result["priority_plan"] == []
+    assert result["report"].startswith("电商经营诊断 Agent 周报\n\n分析未完成")
+
+
+def test_load_data_turns_missing_files_into_data_health_errors(tmp_path):
+    data = load_data(tmp_path)
+
+    result = validate_data_bundle(data)
+
+    assert result["status"] == "attention"
+    assert result["row_counts"] == {
+        "products": 0,
+        "orders": 0,
+        "traffic": 0,
+        "ads": 0,
+        "reviews": 0,
+    }
+    assert "products.csv 加载失败：文件不存在" in result["errors"]
+    assert "reviews.csv 加载失败：文件不存在" in result["errors"]
+
+
+@pytest.mark.parametrize(
+    ("stock_value", "expected_detail"),
+    [
+        ("", "字段 stock 为空"),
+        ("not-a-number", "字段 stock 不是有效数字"),
+        ("NaN", "字段 stock 不是有效数字"),
+    ],
+)
+def test_load_data_turns_invalid_numeric_cells_into_data_health_errors(
+    tmp_path, stock_value, expected_detail
+):
+    (tmp_path / "products.csv").write_text(
+        "product_id,product_name,category,cost_price,sale_price,stock,safety_stock,lead_time_days\n"
+        f"P1,测试商品,测试,50,100,{stock_value},10,5\n",
+        encoding="utf-8",
+    )
+
+    data = load_data(tmp_path)
+    result = validate_data_bundle(data)
+
+    assert result["status"] == "attention"
+    assert any(
+        error.startswith("products.csv 加载失败：第 2 行") and expected_detail in error
+        for error in result["errors"]
+    )

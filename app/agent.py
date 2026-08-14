@@ -112,13 +112,24 @@ class EcommerceOpsAgent:
 
     def analyze(self) -> dict[str, Any]:
         data_health = self.data_health
-        products = [] if data_health["errors"] else [self._product_metrics(product) for product in self.data.products]
+        analysis_blocked = bool(data_health["errors"])
+        products = [] if analysis_blocked else [self._product_metrics(product) for product in self.data.products]
         recommendations = self._recommend(products)
         overview = self._overview(products, recommendations)
+        if analysis_blocked:
+            overview.update(
+                manual_analysis_minutes=0,
+                agent_analysis_minutes=0,
+                time_saved_minutes=0,
+            )
         value_breakdown = self._value_breakdown(overview)
         priority_plan = self._priority_plan(recommendations)
         agent_steps = self._agent_steps(data_health, overview, recommendations, priority_plan)
-        report = self._report(overview, recommendations, products)
+        report = (
+            self._blocked_report(data_health)
+            if analysis_blocked
+            else self._report(overview, priority_plan, products)
+        )
         return {
             "overview": overview,
             "data_health": data_health,
@@ -136,6 +147,12 @@ class EcommerceOpsAgent:
         ads = self.ads_by_product.get(product_id, [])
         reviews = self.reviews_by_product.get(product_id, [])
         traffic = self.traffic_by_product.get(product_id, {})
+        data_presence = {
+            "orders": bool(orders),
+            "traffic": bool(traffic),
+            "ads": bool(ads),
+            "reviews": bool(reviews),
+        }
 
         units = sum(order["quantity"] for order in orders)
         revenue = sum(order["revenue"] for order in orders)
@@ -164,6 +181,7 @@ class EcommerceOpsAgent:
             "stock": product["stock"],
             "safety_stock": product["safety_stock"],
             "lead_time_days": product["lead_time_days"],
+            "data_presence": data_presence,
             "units_sold": units,
             "daily_units": round(daily_units, 2),
             "revenue": money(revenue),
@@ -216,6 +234,8 @@ class EcommerceOpsAgent:
     def _replenishment_actions(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
         actions = []
         for item in products:
+            if not item["data_presence"]["orders"]:
+                continue
             forecast_units = item["daily_units"] * (item["lead_time_days"] + 7)
             target_stock = max(item["safety_stock"], forecast_units)
             shortage = max(0, round(target_stock - item["stock"]))
@@ -248,6 +268,8 @@ class EcommerceOpsAgent:
     def _markdown_actions(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
         actions = []
         for item in products:
+            if not item["data_presence"]["orders"] or not item["data_presence"]["traffic"]:
+                continue
             if item["stock_days"] > 45 and item["traffic"]["conversion_rate"] < 0.035:
                 cash_release = item["stock"] * item["cost_price"] * 0.18
                 actions.append(
@@ -274,6 +296,8 @@ class EcommerceOpsAgent:
     def _ad_actions(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
         actions = []
         for item in products:
+            if not item["data_presence"]["ads"]:
+                continue
             roi = item["ads"]["roi"]
             spend = item["ads"]["spend"]
             if spend <= 0:
@@ -295,7 +319,7 @@ class EcommerceOpsAgent:
                         action_type="stop",
                     )
                 )
-            elif roi > 3 and item["stock_days"] > 10:
+            elif roi > 3 and item["data_presence"]["orders"] and item["stock_days"] > 10:
                 incremental_profit = spend * 0.2 * max(roi - 1, 0) * 0.35
                 actions.append(
                     make_action(
@@ -317,6 +341,8 @@ class EcommerceOpsAgent:
     def _review_actions(self, products: list[dict[str, Any]]) -> list[dict[str, Any]]:
         actions = []
         for item in products:
+            if not item["data_presence"]["orders"] or not item["data_presence"]["reviews"]:
+                continue
             top_issues = item["reviews"]["top_issues"]
             if item["reviews"]["avg_rating"] < 4.2 or item["refund_rate"] > 0.08:
                 issue_text = "、".join(issue["label"] for issue in top_issues) or "评价体验"
@@ -411,19 +437,39 @@ class EcommerceOpsAgent:
         recommendations: dict[str, list[dict[str, Any]]],
         priority_plan: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
+        data_step = {
+            "id": "data_health",
+            "label": "数据体检",
+            "status": data_health["status"],
+            "summary": f"检查 5 类数据源，共 {sum(data_health['row_counts'].values())} 行记录。",
+            "detail": "；".join(data_health["errors"] or data_health["warnings"] or ["字段和引用关系正常"]),
+        }
+        if data_health["errors"]:
+            skipped_steps = [
+                ("metrics", "经营指标计算", "数据校验未通过，未计算经营指标。"),
+                ("risk_diagnosis", "风险识别", "数据校验未通过，未识别经营风险。"),
+                ("value_estimation", "价值测算", "数据校验未通过，未测算建议价值。"),
+                ("priority_plan", "行动排序", "数据校验未通过，未生成行动计划。"),
+                ("report", "周报生成", "数据校验未通过，未生成经营分析周报。"),
+            ]
+            return [data_step] + [
+                {
+                    "id": step_id,
+                    "label": label,
+                    "status": "skipped",
+                    "summary": summary,
+                    "detail": "请先修复数据体检中的阻断问题。",
+                }
+                for step_id, label, summary in skipped_steps
+            ]
+
         risk_count = (
             overview["stockout_risk_count"]
             + overview["low_roi_ad_count"]
             + overview["review_risk_count"]
         )
         return [
-            {
-                "id": "data_health",
-                "label": "数据体检",
-                "status": data_health["status"],
-                "summary": f"检查 5 类数据源，共 {sum(data_health['row_counts'].values())} 行记录。",
-                "detail": "；".join(data_health["errors"] or data_health["warnings"] or ["字段和引用关系正常"]),
-            },
+            data_step,
             {
                 "id": "metrics",
                 "label": "经营指标计算",
@@ -464,7 +510,7 @@ class EcommerceOpsAgent:
     def _report(
         self,
         overview: dict[str, Any],
-        recommendations: dict[str, list[dict[str, Any]]],
+        priority_plan: list[dict[str, Any]],
         products: list[dict[str, Any]],
     ) -> str:
         top_products = sorted(products, key=lambda row: row["gross_profit"], reverse=True)[:3]
@@ -490,8 +536,17 @@ class EcommerceOpsAgent:
         )
         lines.append("")
         lines.append("下周行动优先级：")
-        for group in ("replenishment", "ads", "review_fixes", "markdown"):
-            for action in recommendations[group][:2]:
-                value = action["estimated_impact"]
-                lines.append(f"- {action['product_name']}：{action['action']}，预计影响 ¥{value:,}。")
+        for action in priority_plan[:8]:
+            value = action["estimated_impact"]
+            lines.append(f"- {action['product_name']}：{action['action']}，预计影响 ¥{value:,}。")
+        return "\n".join(lines)
+
+    def _blocked_report(self, data_health: dict[str, Any]) -> str:
+        lines = [
+            "电商经营诊断 Agent 周报",
+            "",
+            "分析未完成：源数据存在阻断性问题。",
+            "请修复以下问题后重新运行分析：",
+        ]
+        lines.extend(f"- {error}" for error in data_health["errors"])
         return "\n".join(lines)

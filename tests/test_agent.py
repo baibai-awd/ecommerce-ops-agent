@@ -1,5 +1,5 @@
 from app.agent import EcommerceOpsAgent
-from app.data_loader import load_data
+from app.data_loader import DataBundle, load_data
 
 
 def _dashboard():
@@ -79,3 +79,86 @@ def test_dashboard_payload_contains_required_top_level_sections():
         "priority_plan",
         "report",
     } <= data.keys()
+
+
+def test_missing_product_associations_warn_without_creating_false_actions():
+    data = DataBundle(
+        products=[
+            {
+                "product_id": "P1",
+                "product_name": "测试商品",
+                "category": "测试",
+                "cost_price": 50,
+                "sale_price": 100,
+                "stock": 100,
+                "safety_stock": 10,
+                "lead_time_days": 5,
+            }
+        ],
+        orders=[],
+        traffic=[],
+        ads=[],
+        reviews=[],
+    )
+
+    result = EcommerceOpsAgent(data).analyze()
+
+    assert result["data_health"]["status"] == "warning"
+    for dataset in ("orders", "traffic", "ads", "reviews"):
+        assert any(dataset in warning and "P1" in warning for warning in result["data_health"]["warnings"])
+    assert result["products"][0]["data_presence"] == {
+        "orders": False,
+        "traffic": False,
+        "ads": False,
+        "reviews": False,
+    }
+    assert all(not actions for actions in result["recommendations"].values())
+    assert result["priority_plan"] == []
+
+
+def test_weekly_report_actions_follow_priority_plan_order():
+    data = _dashboard()
+    action_lines = data["report"].split("下周行动优先级：\n", 1)[1].splitlines()
+    expected_lines = [
+        f"- {action['product_name']}：{action['action']}，预计影响 ¥{action['estimated_impact']:,}。"
+        for action in data["priority_plan"][:8]
+    ]
+
+    assert action_lines == expected_lines
+
+
+def test_action_formulas_and_overview_totals_align_with_evidence():
+    data = _dashboard()
+    products = {item["product_id"]: item for item in data["products"]}
+    recommendations = data["recommendations"]
+
+    for action in recommendations["replenishment"]:
+        expected = action["evidence"]["shortage"] * products[action["product_id"]]["margin_per_unit"]
+        assert action["estimated_impact"] == round(expected, 2)
+    for action in recommendations["markdown"]:
+        evidence = action["evidence"]
+        assert action["estimated_impact"] == round(evidence["stock"] * evidence["cost_price"] * 0.18, 2)
+    for action in recommendations["ads"]:
+        evidence = action["evidence"]
+        if action["type"] == "stop":
+            expected = evidence["spend"] * 0.45
+        else:
+            expected = evidence["spend"] * evidence["scale_rate"] * (evidence["roi"] - 1) * 0.35
+        assert action["estimated_impact"] == round(expected, 2)
+    for action in recommendations["review_fixes"]:
+        assert action["estimated_impact"] == round(action["evidence"]["refund_amount"] * 0.25, 2)
+
+    overview = data["overview"]
+    assert overview["stockout_loss_prevented"] == sum(
+        action["estimated_impact"] for action in recommendations["replenishment"]
+    )
+    assert overview["inventory_cash_release"] == sum(
+        action["estimated_impact"] for action in recommendations["markdown"]
+    )
+    assert overview["projected_profit_lift"] == round(
+        overview["stockout_loss_prevented"]
+        + overview["ad_waste_saving"]
+        + overview["ad_scale_profit"]
+        + overview["review_profit_recovered"],
+        2,
+    )
