@@ -38,3 +38,29 @@ def test_value_breakdown_matches_overview_totals():
     assert breakdown["评价治理利润"] == overview["review_profit_recovered"]
     assert breakdown["库存现金释放"] == overview["inventory_cash_release"]
     assert breakdown["分析时间节省"] == overview["time_saved_minutes"]
+
+
+def test_agent_steps_show_diagnosis_flow():
+    data = _dashboard()
+    steps = data["agent_steps"]
+
+    assert [step["id"] for step in steps] == [
+        "data_health",
+        "metrics",
+        "risk_diagnosis",
+        "value_estimation",
+        "priority_plan",
+        "report",
+    ]
+    assert all(step["status"] in {"completed", "warning", "attention"} for step in steps)
+    assert all(step["summary"] for step in steps)
+
+
+def test_priority_plan_sorts_by_priority_then_impact():
+    data = _dashboard()
+    plan = data["priority_plan"]
+    priority_order = {"high": 3, "medium": 2, "low": 1}
+
+    assert plan
+    sort_keys = [(priority_order[item["priority"]], item["estimated_impact"]) for item in plan]
+    assert sort_keys == sorted(sort_keys, reverse=True)

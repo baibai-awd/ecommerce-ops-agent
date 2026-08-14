@@ -116,13 +116,17 @@ class EcommerceOpsAgent:
         recommendations = self._recommend(products)
         overview = self._overview(products, recommendations)
         value_breakdown = self._value_breakdown(overview)
+        priority_plan = self._priority_plan(recommendations)
+        agent_steps = self._agent_steps(data_health, overview, recommendations, priority_plan)
         report = self._report(overview, recommendations, products)
         return {
             "overview": overview,
             "data_health": data_health,
+            "agent_steps": agent_steps,
             "products": products,
             "recommendations": recommendations,
             "value_breakdown": value_breakdown,
+            "priority_plan": priority_plan,
             "report": report,
         }
 
@@ -384,6 +388,77 @@ class EcommerceOpsAgent:
             {"label": "评价治理利润", "value": overview["review_profit_recovered"], "type": "profit"},
             {"label": "库存现金释放", "value": overview["inventory_cash_release"], "type": "cash_release"},
             {"label": "分析时间节省", "value": overview["time_saved_minutes"], "type": "time"},
+        ]
+
+    def _all_actions(self, recommendations: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+        return [
+            action
+            for group in ("replenishment", "ads", "review_fixes", "markdown")
+            for action in recommendations[group]
+        ]
+
+    def _priority_plan(self, recommendations: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+        return sorted(
+            self._all_actions(recommendations),
+            key=lambda action: (PRIORITY_WEIGHT[action["priority"]], action["estimated_impact"]),
+            reverse=True,
+        )
+
+    def _agent_steps(
+        self,
+        data_health: dict[str, Any],
+        overview: dict[str, Any],
+        recommendations: dict[str, list[dict[str, Any]]],
+        priority_plan: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        risk_count = (
+            overview["stockout_risk_count"]
+            + overview["low_roi_ad_count"]
+            + overview["review_risk_count"]
+        )
+        return [
+            {
+                "id": "data_health",
+                "label": "数据体检",
+                "status": data_health["status"],
+                "summary": f"检查 5 类数据源，共 {sum(data_health['row_counts'].values())} 行记录。",
+                "detail": "；".join(data_health["errors"] or data_health["warnings"] or ["字段和引用关系正常"]),
+            },
+            {
+                "id": "metrics",
+                "label": "经营指标计算",
+                "status": "completed",
+                "summary": f"GMV ¥{overview['gmv']:,}，毛利 ¥{overview['gross_profit']:,}，广告 ROI {overview['ad_roi']}。",
+                "detail": f"整体转化率 {percent(overview['conversion_rate'])}，退款率 {percent(overview['refund_rate'])}。",
+            },
+            {
+                "id": "risk_diagnosis",
+                "label": "风险识别",
+                "status": "attention" if risk_count else "completed",
+                "summary": f"识别 {risk_count} 个需要处理的库存、广告或评价风险。",
+                "detail": f"缺货 {overview['stockout_risk_count']} 个，低 ROI 广告 {overview['low_roi_ad_count']} 个，评价/退款风险 {overview['review_risk_count']} 个。",
+            },
+            {
+                "id": "value_estimation",
+                "label": "价值测算",
+                "status": "completed",
+                "summary": f"预计利润改善 ¥{overview['projected_profit_lift']:,}，库存现金释放 ¥{overview['inventory_cash_release']:,}。",
+                "detail": "每条建议都保留 estimated_impact 和 calculation，便于复核。",
+            },
+            {
+                "id": "priority_plan",
+                "label": "行动排序",
+                "status": "completed",
+                "summary": f"生成 {len(priority_plan)} 条下周优先行动。",
+                "detail": "按 high/medium/low 优先级和预计影响金额排序。",
+            },
+            {
+                "id": "report",
+                "label": "周报生成",
+                "status": "completed",
+                "summary": "已生成面向运营人员的自然语言诊断周报。",
+                "detail": "周报包含高价值商品、需关注商品和下周行动优先级。",
+            },
         ]
 
     def _report(
