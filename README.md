@@ -1,8 +1,9 @@
 # EcomPilot: Ecommerce Operations Diagnosis Agent
 
-EcomPilot is a runnable demo project for an ecommerce operations agent. It analyzes
+EcomPilot is a runnable demo project for an ecommerce operations diagnosis agent. It analyzes
 sales, inventory, traffic, ad spend, and reviews, then produces quantified business
-recommendations.
+recommendations, an explainable Agent diagnosis flow, a business value breakdown, and a weekly
+operations report.
 
 The project is designed for portfolio/course demos:
 
@@ -33,6 +34,17 @@ GET /api/dashboard
 GET /api/report
 GET /api/health
 ```
+
+`GET /api/dashboard` returns:
+
+- `overview`: GMV, gross profit, refund rate, conversion rate, ad ROI, and projected impact.
+- `data_health`: row counts, warnings, and errors from source data checks.
+- `agent_steps`: the deterministic diagnosis flow from data checks to report generation.
+- `products`: per-product operating metrics.
+- `recommendations`: grouped actions for replenishment, markdown, ads, and review fixes.
+- `value_breakdown`: quantified value sources.
+- `priority_plan`: flattened next-week action list sorted by priority and impact.
+- `report`: natural-language weekly operations report.
 
 ## Data
 
@@ -66,3 +78,8 @@ The dashboard reports:
 - Inventory cash that can be released from slow-moving products.
 - Manual analysis time reduced from 120 minutes to 5 minutes.
 
+## Test
+
+```bash
+uv run pytest -v
+```

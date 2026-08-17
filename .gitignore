@@ -30,3 +30,5 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Local implementation worktrees
+.worktrees/
